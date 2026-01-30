@@ -1,0 +1,2843 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Recovery Phrase Fixer</title>
+  <style>
+    :root{
+      --bg:#f6f7fb; --card:#fff; --text:#0f172a; --muted:#64748b; --border:#e5e7eb;
+      --shadow:0 12px 30px rgba(15,23,42,.08);
+
+      --blue:#2563eb;
+      --blue2:#1d4ed8;
+
+      --ok:#16a34a; --bad:#dc2626; --warn:#b45309;
+
+      --stopEnabled:#7f1d1d;      /* dark red */
+      --stopEnabledBorder:#991b1b;
+      --stopDisabled:#fecaca;     /* light red */
+      --stopDisabledBorder:#fca5a5;
+
+      --chip:#eef2ff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;line-height:1.45}
+    .wrap{max-width:1100px;margin:28px auto;padding:0 18px}
+    .topbar{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+    h1{font-size:22px;margin:0;font-weight:850;letter-spacing:-.01em}
+    .sub{color:var(--muted);font-size:12px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);padding:16px;margin:14px 0}
+    .grid2{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
+    @media (max-width:920px){ .grid2{grid-template-columns:1fr} }
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .row>*{flex:1 1 240px}
+    .label{font-size:12px;color:var(--muted);margin:0 0 6px 0}
+    input,select{
+      width:100%;border:1px solid var(--border);border-radius:12px;padding:11px 12px;background:#fff;color:var(--text);
+      font-family:var(--mono);font-size:14px;outline:none
+    }
+    input:focus,select:focus{border-color:rgba(37,99,235,.55);box-shadow:0 0 0 4px rgba(37,99,235,.12)}
+    button{
+      border-radius:12px;border:1px solid rgba(2,6,23,.06);padding:10px 12px;font-weight:800;cursor:pointer;
+      transition:transform .02s ease, filter .15s ease, background .15s ease;
+      user-select:none
+    }
+    button:hover{filter:brightness(.98)}
+    button:active{transform:translateY(1px)}
+
+    .btnBlue{background:var(--blue);color:#fff;border-color:rgba(37,99,235,.35)}
+    .btnBlue:hover{background:var(--blue2)}
+
+    .btnStop{background:var(--stopEnabled);color:#fff;border-color:var(--stopEnabledBorder)}
+    .btnStop:disabled{
+      background:var(--stopDisabled);
+      color:#7f1d1d;
+      border-color:var(--stopDisabledBorder);
+      opacity:1;
+      cursor:not-allowed;
+      filter:none;
+      transform:none;
+    }
+
+    .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1px solid var(--border);background:var(--chip);font-size:12px;white-space:nowrap}
+    .pill.ok{color:var(--ok);background:rgba(22,163,74,.08);border-color:rgba(22,163,74,.25)}
+    .pill.bad{color:var(--bad);background:rgba(220,38,38,.08);border-color:rgba(220,38,38,.25)}
+    .pill.warn{color:var(--warn);background:rgba(180,83,9,.08);border-color:rgba(180,83,9,.25)}
+    .pill.stage{color:var(--blue2);background:rgba(37,99,235,.08);border-color:rgba(37,99,235,.25)}
+    .pill.red{color:#991b1b;background:rgba(220,38,38,.08);border-color:rgba(220,38,38,.25)}
+    .small{font-size:12px}
+    .muted{color:var(--muted)}
+    .mono{font-family:var(--mono)}
+    .bar{height:10px;background:#f1f5f9;border-radius:999px;overflow:hidden;border:1px solid var(--border)}
+    .bar>div{height:100%;background:linear-gradient(90deg, rgba(37,99,235,.92), rgba(37,99,235,.55));width:0%}
+    .note{border:1px solid rgba(37,99,235,.22);background:rgba(37,99,235,.06);padding:10px;border-radius:14px}
+    .results{display:grid;gap:10px}
+    .hit{background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px}
+    .hit .phrase{white-space:pre-wrap;word-break:break-word;margin-top:6px}
+    details{border:1px solid var(--border);border-radius:14px;padding:10px;background:#fff}
+    summary{cursor:pointer;font-weight:850}
+    pre{margin:10px 0 0 0;white-space:pre-wrap}
+    .divider{height:1px;background:var(--border);margin:12px 0}
+    .warnBox{
+      border:1px solid rgba(220,38,38,.25);
+      background:rgba(220,38,38,.06);
+      padding:10px;
+      border-radius:14px;
+      margin-bottom:10px;
+    }
+    .warnBox h4{margin:0 0 8px 0;font-size:13px}
+    .chipRow{display:flex;flex-wrap:wrap;gap:6px}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1>Recovery Phrase Fixer</h1>
+      <div class="sub">Version 1.1</div>
+    </div>
+    <div class="pill mono" id="wlStatus">Wordlist: loading…</div>
+  </div>
+
+  <div class="card grid2">
+    <div>
+      <h3 style="margin:0 0 10px 0">Phrase</h3>
+      <div class="label">Enter 12/15/18/21/24 words (spaces or commas). Everything runs locally.</div>
+      <input id="mnInput" placeholder="base relief ride churn camera tag engine truth prize extra treat siege" autocomplete="off" spellcheck="false"/>
+
+      <div class="row" style="margin-top:12px">
+        <button id="btnTypo" class="btnBlue">Find Possible Spelling Errors</button>
+        <button id="btnOrder" class="btnBlue">Find Possible Swapped Words</button>
+        <button id="btnVerify" class="btnBlue">Verify Recovery Phrase</button>
+        <button id="btnStop" class="btnStop" disabled>Stop</button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="row">
+        <div>
+          <div class="label">Order proximity window</div>
+          <select id="optWindow">
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+            <option value="6">6</option>
+            <option value="11">11 (broad)</option>
+          </select>
+        </div>
+
+        <div>
+          <div class="label">Max results</div>
+          <select id="optMaxHits">
+            <option value="10">10</option>
+            <option value="25" selected>25</option>
+            <option value="50">50</option>
+            <option value="200">200</option>
+          </select>
+        </div>
+
+        <div>
+          <div class="label">Max candidates tested (cap)</div>
+          <select id="optMaxTests">
+            <option value="20000">20,000</option>
+            <option value="50000" selected>50,000</option>
+            <option value="150000">150,000</option>
+            <option value="500000">500,000</option>
+          </select>
+        </div>
+
+        <div>
+          <div class="label">Max typo-corrected positions (k)</div>
+          <select id="optMaxK">
+            <option value="1">1</option>
+            <option value="2" selected>2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="6">6</option>
+            <option value="12">12 (can explode)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div class="label">Progress</div>
+        <div class="bar"><div id="barFill"></div></div>
+        <div id="progText" class="small muted" style="margin-top:6px">Idle.</div>
+        <div id="mnStatus" style="margin-top:10px"></div>
+      </div>
+
+      <div class="note small" style="margin-top:12px">
+        “Find Possible Spelling Errors” never changes word order. “Find Possible Swapped Words” never changes spelling.
+      </div>
+    </div>
+
+    <div>
+      <details open>
+        <summary>Spelling suggestions</summary>
+        <div class="small muted" style="margin-top:8px">
+          Unknown words are shown first; checksum-valid “unknown-only fixes” are tested before any broader spelling changes.
+        </div>
+        <pre id="spellingPanel" class="mono small"></pre>
+      </details>
+
+      <details style="margin-top:12px">
+        <summary>Grid mapping (12 words)</summary>
+        <div class="small muted" style="margin-top:8px">Row-major → column-major and its inverse are tested first.</div>
+        <pre class="mono small">Row→Col indices: [0,4,8, 1,5,9, 2,6,10, 3,7,11]</pre>
+      </details>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 10px 0">Results</h3>
+    <div class="small muted" style="margin-bottom:10px">Checksum-valid candidates appear here.</div>
+    <div id="resultsAlerts"></div>
+    <div id="hits" class="results"></div>
+  </div>
+</div>
+
+<script>
+/* =========================
+   Recovery Phrase Fixer (v1.1)
+
+   Change requested:
+   - If unknown words exist, the FIRST results are checksum-valid phrases that ONLY replace the unknown words
+     with close spellings from the BIP39 list (no changes to any already-known words).
+
+   Notes:
+   - This app does not reorder words for spelling search.
+   - This app does not do spelling changes for swapped-words search.
+========================= */
+
+/*
+  Paste the full BIP39 English wordlist (2048 words), newline-separated, into WORDLIST_TEXT.
+  Official reference: bip-0039/english.txt.
+*/
+const WORDLIST_TEXT = `
+abandon
+ability
+able
+about
+above
+absent
+absorb
+abstract
+absurd
+abuse
+access
+accident
+account
+accuse
+achieve
+acid
+acoustic
+acquire
+across
+act
+action
+actor
+actress
+actual
+adapt
+add
+addict
+address
+adjust
+admit
+adult
+advance
+advice
+aerobic
+affair
+afford
+afraid
+again
+age
+agent
+agree
+ahead
+aim
+air
+airport
+aisle
+alarm
+album
+alcohol
+alert
+alien
+all
+alley
+allow
+almost
+alone
+alpha
+already
+also
+alter
+always
+amateur
+amazing
+among
+amount
+amused
+analyst
+anchor
+ancient
+anger
+angle
+angry
+animal
+ankle
+announce
+annual
+another
+answer
+antenna
+antique
+anxiety
+any
+apart
+apology
+appear
+apple
+approve
+april
+arch
+arctic
+area
+arena
+argue
+arm
+armed
+armor
+army
+around
+arrange
+arrest
+arrive
+arrow
+art
+artefact
+artist
+artwork
+ask
+aspect
+assault
+asset
+assist
+assume
+asthma
+athlete
+atom
+attack
+attend
+attitude
+attract
+auction
+audit
+august
+aunt
+author
+auto
+autumn
+average
+avocado
+avoid
+awake
+aware
+away
+awesome
+awful
+awkward
+axis
+baby
+bachelor
+bacon
+badge
+bag
+balance
+balcony
+ball
+bamboo
+banana
+banner
+bar
+barely
+bargain
+barrel
+base
+basic
+basket
+battle
+beach
+bean
+beauty
+because
+become
+beef
+before
+begin
+behave
+behind
+believe
+below
+belt
+bench
+benefit
+best
+betray
+better
+between
+beyond
+bicycle
+bid
+bike
+bind
+biology
+bird
+birth
+bitter
+black
+blade
+blame
+blanket
+blast
+bleak
+bless
+blind
+blood
+blossom
+blouse
+blue
+blur
+blush
+board
+boat
+body
+boil
+bomb
+bone
+bonus
+book
+boost
+border
+boring
+borrow
+boss
+bottom
+bounce
+box
+boy
+bracket
+brain
+brand
+brass
+brave
+bread
+breeze
+brick
+bridge
+brief
+bright
+bring
+brisk
+broccoli
+broken
+bronze
+broom
+brother
+brown
+brush
+bubble
+buddy
+budget
+buffalo
+build
+bulb
+bulk
+bullet
+bundle
+bunker
+burden
+burger
+burst
+bus
+business
+busy
+butter
+buyer
+buzz
+cabbage
+cabin
+cable
+cactus
+cage
+cake
+call
+calm
+camera
+camp
+can
+canal
+cancel
+candy
+cannon
+canoe
+canvas
+canyon
+capable
+capital
+captain
+car
+carbon
+card
+cargo
+carpet
+carry
+cart
+case
+cash
+casino
+castle
+casual
+cat
+catalog
+catch
+category
+cattle
+caught
+cause
+caution
+cave
+ceiling
+celery
+cement
+census
+century
+cereal
+certain
+chair
+chalk
+champion
+change
+chaos
+chapter
+charge
+chase
+chat
+cheap
+check
+cheese
+chef
+cherry
+chest
+chicken
+chief
+child
+chimney
+choice
+choose
+chronic
+chuckle
+chunk
+churn
+cigar
+cinnamon
+circle
+citizen
+city
+civil
+claim
+clap
+clarify
+claw
+clay
+clean
+clerk
+clever
+click
+client
+cliff
+climb
+clinic
+clip
+clock
+clog
+close
+cloth
+cloud
+clown
+club
+clump
+cluster
+clutch
+coach
+coast
+coconut
+code
+coffee
+coil
+coin
+collect
+color
+column
+combine
+come
+comfort
+comic
+common
+company
+concert
+conduct
+confirm
+congress
+connect
+consider
+control
+convince
+cook
+cool
+copper
+copy
+coral
+core
+corn
+correct
+cost
+cotton
+couch
+country
+couple
+course
+cousin
+cover
+coyote
+crack
+cradle
+craft
+cram
+crane
+crash
+crater
+crawl
+crazy
+cream
+credit
+creek
+crew
+cricket
+crime
+crisp
+critic
+crop
+cross
+crouch
+crowd
+crucial
+cruel
+cruise
+crumble
+crunch
+crush
+cry
+crystal
+cube
+culture
+cup
+cupboard
+curious
+current
+curtain
+curve
+cushion
+custom
+cute
+cycle
+dad
+damage
+damp
+dance
+danger
+daring
+dash
+daughter
+dawn
+day
+deal
+debate
+debris
+decade
+december
+decide
+decline
+decorate
+decrease
+deer
+defense
+define
+defy
+degree
+delay
+deliver
+demand
+demise
+denial
+dentist
+deny
+depart
+depend
+deposit
+depth
+deputy
+derive
+describe
+desert
+design
+desk
+despair
+destroy
+detail
+detect
+develop
+device
+devote
+diagram
+dial
+diamond
+diary
+dice
+diesel
+diet
+differ
+digital
+dignity
+dilemma
+dinner
+dinosaur
+direct
+dirt
+disagree
+discover
+disease
+dish
+dismiss
+disorder
+display
+distance
+divert
+divide
+divorce
+dizzy
+doctor
+document
+dog
+doll
+dolphin
+domain
+donate
+donkey
+donor
+door
+dose
+double
+dove
+draft
+dragon
+drama
+drastic
+draw
+dream
+dress
+drift
+drill
+drink
+drip
+drive
+drop
+drum
+dry
+duck
+dumb
+dune
+during
+dust
+dutch
+duty
+dwarf
+dynamic
+eager
+eagle
+early
+earn
+earth
+easily
+east
+easy
+echo
+ecology
+economy
+edge
+edit
+educate
+effort
+egg
+eight
+either
+elbow
+elder
+electric
+elegant
+element
+elephant
+elevator
+elite
+else
+embark
+embody
+embrace
+emerge
+emotion
+employ
+empower
+empty
+enable
+enact
+end
+endless
+endorse
+enemy
+energy
+enforce
+engage
+engine
+enhance
+enjoy
+enlist
+enough
+enrich
+enroll
+ensure
+enter
+entire
+entry
+envelope
+episode
+equal
+equip
+era
+erase
+erode
+erosion
+error
+erupt
+escape
+essay
+essence
+estate
+eternal
+ethics
+evidence
+evil
+evoke
+evolve
+exact
+example
+excess
+exchange
+excite
+exclude
+excuse
+execute
+exercise
+exhaust
+exhibit
+exile
+exist
+exit
+exotic
+expand
+expect
+expire
+explain
+expose
+express
+extend
+extra
+eye
+eyebrow
+fabric
+face
+faculty
+fade
+faint
+faith
+fall
+false
+fame
+family
+famous
+fan
+fancy
+fantasy
+farm
+fashion
+fat
+fatal
+father
+fatigue
+fault
+favorite
+feature
+february
+federal
+fee
+feed
+feel
+female
+fence
+festival
+fetch
+fever
+few
+fiber
+fiction
+field
+figure
+file
+film
+filter
+final
+find
+fine
+finger
+finish
+fire
+firm
+first
+fiscal
+fish
+fit
+fitness
+fix
+flag
+flame
+flash
+flat
+flavor
+flee
+flight
+flip
+float
+flock
+floor
+flower
+fluid
+flush
+fly
+foam
+focus
+fog
+foil
+fold
+follow
+food
+foot
+force
+forest
+forget
+fork
+fortune
+forum
+forward
+fossil
+foster
+found
+fox
+fragile
+frame
+frequent
+fresh
+friend
+fringe
+frog
+front
+frost
+frown
+frozen
+fruit
+fuel
+fun
+funny
+furnace
+fury
+future
+gadget
+gain
+galaxy
+gallery
+game
+gap
+garage
+garbage
+garden
+garlic
+garment
+gas
+gasp
+gate
+gather
+gauge
+gaze
+general
+genius
+genre
+gentle
+genuine
+gesture
+ghost
+giant
+gift
+giggle
+ginger
+giraffe
+girl
+give
+glad
+glance
+glare
+glass
+glide
+glimpse
+globe
+gloom
+glory
+glove
+glow
+glue
+goat
+goddess
+gold
+good
+goose
+gorilla
+gospel
+gossip
+govern
+gown
+grab
+grace
+grain
+grant
+grape
+grass
+gravity
+great
+green
+grid
+grief
+grit
+grocery
+group
+grow
+grunt
+guard
+guess
+guide
+guilt
+guitar
+gun
+gym
+habit
+hair
+half
+hammer
+hamster
+hand
+happy
+harbor
+hard
+harsh
+harvest
+hat
+have
+hawk
+hazard
+head
+health
+heart
+heavy
+hedgehog
+height
+hello
+helmet
+help
+hen
+hero
+hidden
+high
+hill
+hint
+hip
+hire
+history
+hobby
+hockey
+hold
+hole
+holiday
+hollow
+home
+honey
+hood
+hope
+horn
+horror
+horse
+hospital
+host
+hotel
+hour
+hover
+hub
+huge
+human
+humble
+humor
+hundred
+hungry
+hunt
+hurdle
+hurry
+hurt
+husband
+hybrid
+ice
+icon
+idea
+identify
+idle
+ignore
+ill
+illegal
+illness
+image
+imitate
+immense
+immune
+impact
+impose
+improve
+impulse
+inch
+include
+income
+increase
+index
+indicate
+indoor
+industry
+infant
+inflict
+inform
+inhale
+inherit
+initial
+inject
+injury
+inmate
+inner
+innocent
+input
+inquiry
+insane
+insect
+inside
+inspire
+install
+intact
+interest
+into
+invest
+invite
+involve
+iron
+island
+isolate
+issue
+item
+ivory
+jacket
+jaguar
+jar
+jazz
+jealous
+jeans
+jelly
+jewel
+job
+join
+joke
+journey
+joy
+judge
+juice
+jump
+jungle
+junior
+junk
+just
+kangaroo
+keen
+keep
+ketchup
+key
+kick
+kid
+kidney
+kind
+kingdom
+kiss
+kit
+kitchen
+kite
+kitten
+kiwi
+knee
+knife
+knock
+know
+lab
+label
+labor
+ladder
+lady
+lake
+lamp
+language
+laptop
+large
+later
+latin
+laugh
+laundry
+lava
+law
+lawn
+lawsuit
+layer
+lazy
+leader
+leaf
+learn
+leave
+lecture
+left
+leg
+legal
+legend
+leisure
+lemon
+lend
+length
+lens
+leopard
+lesson
+letter
+level
+liar
+liberty
+library
+license
+life
+lift
+light
+like
+limb
+limit
+link
+lion
+liquid
+list
+little
+live
+lizard
+load
+loan
+lobster
+local
+lock
+logic
+lonely
+long
+loop
+lottery
+loud
+lounge
+love
+loyal
+lucky
+luggage
+lumber
+lunar
+lunch
+luxury
+lyrics
+machine
+mad
+magic
+magnet
+maid
+mail
+main
+major
+make
+mammal
+man
+manage
+mandate
+mango
+mansion
+manual
+maple
+marble
+march
+margin
+marine
+market
+marriage
+mask
+mass
+master
+match
+material
+math
+matrix
+matter
+maximum
+maze
+meadow
+mean
+measure
+meat
+mechanic
+medal
+media
+melody
+melt
+member
+memory
+mention
+menu
+mercy
+merge
+merit
+merry
+mesh
+message
+metal
+method
+middle
+midnight
+milk
+million
+mimic
+mind
+minimum
+minor
+minute
+miracle
+mirror
+misery
+miss
+mistake
+mix
+mixed
+mixture
+mobile
+model
+modify
+mom
+moment
+monitor
+monkey
+monster
+month
+moon
+moral
+more
+morning
+mosquito
+mother
+motion
+motor
+mountain
+mouse
+move
+movie
+much
+muffin
+mule
+multiply
+muscle
+museum
+mushroom
+music
+must
+mutual
+myself
+mystery
+myth
+naive
+name
+napkin
+narrow
+nasty
+nation
+nature
+near
+neck
+need
+negative
+neglect
+neither
+nephew
+nerve
+nest
+net
+network
+neutral
+never
+news
+next
+nice
+night
+noble
+noise
+nominee
+noodle
+normal
+north
+nose
+notable
+note
+nothing
+notice
+novel
+now
+nuclear
+number
+nurse
+nut
+oak
+obey
+object
+oblige
+obscure
+observe
+obtain
+obvious
+occur
+ocean
+october
+odor
+off
+offer
+office
+often
+oil
+okay
+old
+olive
+olympic
+omit
+once
+one
+onion
+online
+only
+open
+opera
+opinion
+oppose
+option
+orange
+orbit
+orchard
+order
+ordinary
+organ
+orient
+original
+orphan
+ostrich
+other
+outdoor
+outer
+output
+outside
+oval
+oven
+over
+own
+owner
+oxygen
+oyster
+ozone
+pact
+paddle
+page
+pair
+palace
+palm
+panda
+panel
+panic
+panther
+paper
+parade
+parent
+park
+parrot
+party
+pass
+patch
+path
+patient
+patrol
+pattern
+pause
+pave
+payment
+peace
+peanut
+pear
+peasant
+pelican
+pen
+penalty
+pencil
+people
+pepper
+perfect
+permit
+person
+pet
+phone
+photo
+phrase
+physical
+piano
+picnic
+picture
+piece
+pig
+pigeon
+pill
+pilot
+pink
+pioneer
+pipe
+pistol
+pitch
+pizza
+place
+planet
+plastic
+plate
+play
+please
+pledge
+pluck
+plug
+plunge
+poem
+poet
+point
+polar
+pole
+police
+pond
+pony
+pool
+popular
+portion
+position
+possible
+post
+potato
+pottery
+poverty
+powder
+power
+practice
+praise
+predict
+prefer
+prepare
+present
+pretty
+prevent
+price
+pride
+primary
+print
+priority
+prison
+private
+prize
+problem
+process
+produce
+profit
+program
+project
+promote
+proof
+property
+prosper
+protect
+proud
+provide
+public
+pudding
+pull
+pulp
+pulse
+pumpkin
+punch
+pupil
+puppy
+purchase
+purity
+purpose
+purse
+push
+put
+puzzle
+pyramid
+quality
+quantum
+quarter
+question
+quick
+quit
+quiz
+quote
+rabbit
+raccoon
+race
+rack
+radar
+radio
+rail
+rain
+raise
+rally
+ramp
+ranch
+random
+range
+rapid
+rare
+rate
+rather
+raven
+raw
+razor
+ready
+real
+reason
+rebel
+rebuild
+recall
+receive
+recipe
+record
+recycle
+reduce
+reflect
+reform
+refuse
+region
+regret
+regular
+reject
+relax
+release
+relief
+rely
+remain
+remember
+remind
+remove
+render
+renew
+rent
+reopen
+repair
+repeat
+replace
+report
+require
+rescue
+resemble
+resist
+resource
+response
+result
+retire
+retreat
+return
+reunion
+reveal
+review
+reward
+rhythm
+rib
+ribbon
+rice
+rich
+ride
+ridge
+rifle
+right
+rigid
+ring
+riot
+ripple
+risk
+ritual
+rival
+river
+road
+roast
+robot
+robust
+rocket
+romance
+roof
+rookie
+room
+rose
+rotate
+rough
+round
+route
+royal
+rubber
+rude
+rug
+rule
+run
+runway
+rural
+sad
+saddle
+sadness
+safe
+sail
+salad
+salmon
+salon
+salt
+salute
+same
+sample
+sand
+satisfy
+satoshi
+sauce
+sausage
+save
+say
+scale
+scan
+scare
+scatter
+scene
+scheme
+school
+science
+scissors
+scorpion
+scout
+scrap
+screen
+script
+scrub
+sea
+search
+season
+seat
+second
+secret
+section
+security
+seed
+seek
+segment
+select
+sell
+seminar
+senior
+sense
+sentence
+series
+service
+session
+settle
+setup
+seven
+shadow
+shaft
+shallow
+share
+shed
+shell
+sheriff
+shield
+shift
+shine
+ship
+shiver
+shock
+shoe
+shoot
+shop
+short
+shoulder
+shove
+shrimp
+shrug
+shuffle
+shy
+sibling
+sick
+side
+siege
+sight
+sign
+silent
+silk
+silly
+silver
+similar
+simple
+since
+sing
+siren
+sister
+situate
+six
+size
+skate
+sketch
+ski
+skill
+skin
+skirt
+skull
+slab
+slam
+sleep
+slender
+slice
+slide
+slight
+slim
+slogan
+slot
+slow
+slush
+small
+smart
+smile
+smoke
+smooth
+snack
+snake
+snap
+sniff
+snow
+soap
+soccer
+social
+sock
+soda
+soft
+solar
+soldier
+solid
+solution
+solve
+someone
+song
+soon
+sorry
+sort
+soul
+sound
+soup
+source
+south
+space
+spare
+spatial
+spawn
+speak
+special
+speed
+spell
+spend
+sphere
+spice
+spider
+spike
+spin
+spirit
+split
+spoil
+sponsor
+spoon
+sport
+spot
+spray
+spread
+spring
+spy
+square
+squeeze
+squirrel
+stable
+stadium
+staff
+stage
+stairs
+stamp
+stand
+start
+state
+stay
+steak
+steel
+stem
+step
+stereo
+stick
+still
+sting
+stock
+stomach
+stone
+stool
+story
+stove
+strategy
+street
+strike
+strong
+struggle
+student
+stuff
+stumble
+style
+subject
+submit
+subway
+success
+such
+sudden
+suffer
+sugar
+suggest
+suit
+summer
+sun
+sunny
+sunset
+super
+supply
+supreme
+sure
+surface
+surge
+surprise
+surround
+survey
+suspect
+sustain
+swallow
+swamp
+swap
+swarm
+swear
+sweet
+swift
+swim
+swing
+switch
+sword
+symbol
+symptom
+syrup
+system
+table
+tackle
+tag
+tail
+talent
+talk
+tank
+tape
+target
+task
+taste
+tattoo
+taxi
+teach
+team
+tell
+ten
+tenant
+tennis
+tent
+term
+test
+text
+thank
+that
+theme
+then
+theory
+there
+they
+thing
+this
+thought
+three
+thrive
+throw
+thumb
+thunder
+ticket
+tide
+tiger
+tilt
+timber
+time
+tiny
+tip
+tired
+tissue
+title
+toast
+tobacco
+today
+toddler
+toe
+together
+toilet
+token
+tomato
+tomorrow
+tone
+tongue
+tonight
+tool
+tooth
+top
+topic
+topple
+torch
+tornado
+tortoise
+toss
+total
+tourist
+toward
+tower
+town
+toy
+track
+trade
+traffic
+tragic
+train
+transfer
+trap
+trash
+travel
+tray
+treat
+tree
+trend
+trial
+tribe
+trick
+trigger
+trim
+trip
+trophy
+trouble
+truck
+true
+truly
+trumpet
+trust
+truth
+try
+tube
+tuition
+tumble
+tuna
+tunnel
+turkey
+turn
+turtle
+twelve
+twenty
+twice
+twin
+twist
+two
+type
+typical
+ugly
+umbrella
+unable
+unaware
+uncle
+uncover
+under
+undo
+unfair
+unfold
+unhappy
+uniform
+unique
+unit
+universe
+unknown
+unlock
+until
+unusual
+unveil
+update
+upgrade
+uphold
+upon
+upper
+upset
+urban
+urge
+usage
+use
+used
+useful
+useless
+usual
+utility
+vacant
+vacuum
+vague
+valid
+valley
+valve
+van
+vanish
+vapor
+various
+vast
+vault
+vehicle
+velvet
+vendor
+venture
+venue
+verb
+verify
+version
+very
+vessel
+veteran
+viable
+vibrant
+vicious
+victory
+video
+view
+village
+vintage
+violin
+virtual
+virus
+visa
+visit
+visual
+vital
+vivid
+vocal
+voice
+void
+volcano
+volume
+vote
+voyage
+wage
+wagon
+wait
+walk
+wall
+walnut
+want
+warfare
+warm
+warrior
+wash
+wasp
+waste
+water
+wave
+way
+wealth
+weapon
+wear
+weasel
+weather
+web
+wedding
+weekend
+weird
+welcome
+west
+wet
+whale
+what
+wheat
+wheel
+when
+where
+whip
+whisper
+wide
+width
+wife
+wild
+will
+win
+window
+wine
+wing
+wink
+winner
+winter
+wire
+wisdom
+wise
+wish
+witness
+wolf
+woman
+wonder
+wood
+wool
+word
+work
+world
+worry
+worth
+wrap
+wreck
+wrestle
+wrist
+write
+wrong
+yard
+year
+yellow
+you
+young
+youth
+zebra
+zero
+zone
+zoo
+`;
+
+const el = (id)=>document.getElementById(id);
+const barFill = el("barFill");
+const progText = el("progText");
+const mnStatus = el("mnStatus");
+const hitsEl = el("hits");
+const resultsAlerts = el("resultsAlerts");
+const spellingPanel = el("spellingPanel");
+const wlStatus = el("wlStatus");
+
+let stopFlag = false;
+
+let WORDS = null;
+let WORD_TO_INDEX = null;
+let WORDS_BY_LEN = null;
+const neighborCache = new Map();
+
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, m=>({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;" }[m])); }
+function parseWords(s){ return s.trim().toLowerCase().split(/[\s,]+/).filter(Boolean); }
+
+function statusPill(type, msg){
+  const cls = type==="ok" ? "ok" : type==="bad" ? "bad" : type==="warn" ? "warn" : "stage";
+  return `<span class="pill ${cls}">${escapeHtml(msg)}</span>`;
+}
+
+function setRunning(r){
+  el("btnStop").disabled = !r;
+
+  el("btnTypo").disabled = r;
+  el("btnOrder").disabled = r;
+  el("btnVerify").disabled = r;
+
+  el("mnInput").disabled = r;
+
+  el("optWindow").disabled = r;
+  el("optMaxHits").disabled = r;
+  el("optMaxTests").disabled = r;
+  el("optMaxK").disabled = r;
+}
+
+function updateProgress(tested, cap, phaseLabel){
+  const pct = cap ? Math.min(100, (tested / cap) * 100) : 0;
+  barFill.style.width = pct.toFixed(1) + "%";
+  progText.innerHTML =
+    `${phaseLabel ? `<span class="pill stage">${escapeHtml(phaseLabel)}</span> ` : ""}` +
+    `Tested: <span class="mono">${tested.toLocaleString()}</span> / cap <span class="mono">${cap.toLocaleString()}</span>`;
+}
+
+function resetUI(){
+  hitsEl.innerHTML = "";
+  resultsAlerts.innerHTML = "";
+  barFill.style.width = "0%";
+  mnStatus.innerHTML = "";
+  progText.innerHTML = "Idle.";
+}
+
+function addHit(label, kind, words){
+  const pill = (cls, txt)=>`<span class="pill ${cls}">${escapeHtml(txt)}</span>`;
+  const tag = kind === "typo" ? "TYPO" : kind === "grid" ? "GRID" : "ORDER";
+  const div = document.createElement("div");
+  div.className = "hit";
+  div.innerHTML = `
+    <div class="mono">${pill("stage", tag)} ${pill("ok","VALID")} <span class="muted">${escapeHtml(label)}</span></div>
+    <div class="phrase mono">${escapeHtml(words.join(" "))}</div>
+  `;
+  hitsEl.prepend(div);
+}
+
+function computeUnknowns(words){
+  const unknown = [];
+  for(let i=0;i<words.length;i++){
+    if(!WORD_TO_INDEX.has(words[i])){
+      unknown.push({ pos: i+1, idx: i, word: words[i] });
+    }
+  }
+  return unknown;
+}
+
+function renderUnknownsAlert(unknown){
+  if(!unknown.length) return;
+  const chips = unknown.map(u =>
+    `<span class="pill red mono">#${u.pos}: ${escapeHtml(u.word)}</span>`
+  ).join(" ");
+  resultsAlerts.innerHTML = `
+    <div class="warnBox">
+      <h4>Unknown words (not in BIP39 list)</h4>
+      <div class="small muted" style="margin-bottom:8px">
+        “Spelling Errors” will first try candidates that only replace these unknown words with close BIP39 spellings.
+      </div>
+      <div class="chipRow">${chips}</div>
+    </div>
+  `;
+}
+
+/* ===== SHA-256 (WebCrypto + fallback) ===== */
+async function sha256(bytes){
+  if (globalThis.crypto?.subtle?.digest) {
+    const buf = await crypto.subtle.digest("SHA-256", bytes);
+    return new Uint8Array(buf);
+  }
+  return sha256_fallback(bytes);
+}
+
+// Compact SHA-256 fallback (no dependencies)
+function sha256_fallback(msg){
+  const K = new Uint32Array([
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ]);
+
+  const ml = msg.length;
+  const bitLenHi = Math.floor((ml * 8) / 0x100000000);
+  const bitLenLo = (ml * 8) >>> 0;
+
+  const padLen = ((56 - (ml + 1) % 64) + 64) % 64;
+  const totalLen = ml + 1 + padLen + 8;
+  const buf = new Uint8Array(totalLen);
+  buf.set(msg, 0);
+  buf[ml] = 0x80;
+
+  buf[totalLen - 8] = (bitLenHi >>> 24) & 0xff;
+  buf[totalLen - 7] = (bitLenHi >>> 16) & 0xff;
+  buf[totalLen - 6] = (bitLenHi >>>  8) & 0xff;
+  buf[totalLen - 5] = (bitLenHi >>>  0) & 0xff;
+  buf[totalLen - 4] = (bitLenLo >>> 24) & 0xff;
+  buf[totalLen - 3] = (bitLenLo >>> 16) & 0xff;
+  buf[totalLen - 2] = (bitLenLo >>>  8) & 0xff;
+  buf[totalLen - 1] = (bitLenLo >>>  0) & 0xff;
+
+  let h0=0x6a09e667, h1=0xbb67ae85, h2=0x3c6ef372, h3=0xa54ff53a;
+  let h4=0x510e527f, h5=0x9b05688c, h6=0x1f83d9ab, h7=0x5be0cd19;
+
+  const W = new Uint32Array(64);
+
+  for(let off=0; off<buf.length; off+=64){
+    for(let i=0;i<16;i++){
+      const j = off + i*4;
+      W[i] = ((buf[j]<<24) | (buf[j+1]<<16) | (buf[j+2]<<8) | (buf[j+3])) >>> 0;
+    }
+    for(let i=16;i<64;i++){
+      const x = W[i-15];
+      const s0 = (ror(x,7) ^ ror(x,18) ^ (x>>>3)) >>> 0;
+      const y = W[i-2];
+      const s1 = (ror(y,17) ^ ror(y,19) ^ (y>>>10)) >>> 0;
+      W[i] = (W[i-16] + s0 + W[i-7] + s1) >>> 0;
+    }
+
+    let a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+    for(let i=0;i<64;i++){
+      const S1 = (ror(e,6) ^ ror(e,11) ^ ror(e,25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+      const S0 = (ror(a,2) ^ ror(a,13) ^ ror(a,22)) >>> 0;
+      const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + maj) >>> 0;
+
+      h=g; g=f; f=e; e=(d + t1) >>> 0;
+      d=c; c=b; b=a; a=(t1 + t2) >>> 0;
+    }
+
+    h0=(h0+a)>>>0; h1=(h1+b)>>>0; h2=(h2+c)>>>0; h3=(h3+d)>>>0;
+    h4=(h4+e)>>>0; h5=(h5+f)>>>0; h6=(h6+g)>>>0; h7=(h7+h)>>>0;
+  }
+
+  const out = new Uint8Array(32);
+  write32(out,0,h0); write32(out,4,h1); write32(out,8,h2); write32(out,12,h3);
+  write32(out,16,h4); write32(out,20,h5); write32(out,24,h6); write32(out,28,h7);
+  return out;
+
+  function ror(x,n){ return (x>>>n) | (x<<(32-n)); }
+  function write32(arr, off, v){
+    arr[off]   = (v>>>24)&0xff;
+    arr[off+1] = (v>>>16)&0xff;
+    arr[off+2] = (v>>>8)&0xff;
+    arr[off+3] = (v>>>0)&0xff;
+  }
+}
+
+/* ===== BIP39 verify (BigInt packing) ===== */
+function bip39Lens(nWords){
+  if(![12,15,18,21,24].includes(nWords)) return null;
+  const ENT = (32 * nWords) / 3;
+  const CS = ENT / 32;
+  return { ENT, CS };
+}
+async function isValidMnemonic(words){
+  const lens = bip39Lens(words.length);
+  if(!lens) return { ok:false, reason:`Supported word counts: 12/15/18/21/24 (got ${words.length}).` };
+
+  const idxs = new Array(words.length);
+  const unknownPos = [];
+  for(let i=0;i<words.length;i++){
+    const idx = WORD_TO_INDEX.get(words[i]);
+    if(idx === undefined) unknownPos.push(i);
+    else idxs[i] = idx;
+  }
+  if(unknownPos.length){
+    return { ok:false, reason:`Unknown word(s) at position(s): ${unknownPos.map(x=>x+1).join(", ")}` };
+  }
+
+  let x = 0n;
+  for(let i=0;i<idxs.length;i++) x = (x << 11n) | BigInt(idxs[i]);
+
+  const CS = lens.CS;
+  const csMask = (1n << BigInt(CS)) - 1n;
+  const csVal = Number(x & csMask);
+  let entVal = x >> BigInt(CS);
+
+  const entBytesLen = lens.ENT / 8;
+  const entBytes = new Uint8Array(entBytesLen);
+  for(let i=entBytesLen-1;i>=0;i--){
+    entBytes[i] = Number(entVal & 0xffn);
+    entVal >>= 8n;
+  }
+
+  const hash = await sha256(entBytes);
+  const csCalc = CS === 8 ? hash[0] : (hash[0] >>> (8 - CS));
+  return { ok: csCalc === csVal };
+}
+
+/* ===== order candidates only ===== */
+const ROW_TO_COL_12 = [0,4,8, 1,5,9, 2,6,10, 3,7,11];
+const COL_TO_ROW_12 = (() => { const inv = new Array(12); for(let i=0;i<12;i++) inv[ROW_TO_COL_12[i]] = i; return inv; })();
+
+function applyMap(words, map){ const out=new Array(map.length); for(let i=0;i<map.length;i++) out[i]=words[map[i]]; return out; }
+function swap(words, i, j){ const out=words.slice(); const t=out[i]; out[i]=out[j]; out[j]=t; return out; }
+function move(words, from, to){ const out=words.slice(); const w=out.splice(from,1)[0]; out.splice(to,0,w); return out; }
+
+function* orderCandidatesOnly(words, window){
+  yield { label:"Exact", kind:"near", words };
+  if(words.length === 12){
+    yield { label:"GRID row→col (3×4 sheet)", kind:"grid", words: applyMap(words, ROW_TO_COL_12) };
+    yield { label:"GRID col→row (3×4 sheet)", kind:"grid", words: applyMap(words, COL_TO_ROW_12) };
+  }
+  for(let i=0;i<words.length-1;i++) yield { label:`Adjacent swap ${i+1}-${i+2}`, kind:"near", words: swap(words,i,i+1) };
+  for(let i=0;i<words.length;i++){
+    for(let j=i+2;j<words.length && j<=i+window;j++) yield { label:`Local swap ${i+1}-${j+1}`, kind:"near", words: swap(words,i,j) };
+  }
+  for(let from=0; from<words.length; from++){
+    const lo=Math.max(0,from-window), hi=Math.min(words.length-1,from+window);
+    for(let to=lo; to<=hi; to++){
+      if(to!==from) yield { label:`Local move ${from+1}→${to+1}`, kind:"near", words: move(words,from,to) };
+    }
+  }
+}
+
+/* ===== spelling neighbors (edit distance <= 1), cached ===== */
+function editDistanceLe1(a,b){
+  if(a===b) return true;
+  const la=a.length, lb=b.length;
+  if(Math.abs(la-lb)>1) return false;
+
+  if(la===lb){
+    let dif=0;
+    for(let i=0;i<la;i++){
+      if(a.charCodeAt(i)!==b.charCodeAt(i) && ++dif>1) return false;
+    }
+    return dif===1;
+  }
+
+  const s = la<lb ? a : b;
+  const t = la<lb ? b : a;
+  let i=0,j=0,dif=0;
+  while(i<s.length && j<t.length){
+    if(s.charCodeAt(i)===t.charCodeAt(j)){ i++; j++; }
+    else { if(++dif>1) return false; j++; }
+  }
+  return true;
+}
+
+function neighborsByEdit1(word){
+  const cached = neighborCache.get(word);
+  if(cached) return cached;
+
+  const L = word.length;
+  const out = [];
+  const b0 = WORDS_BY_LEN.get(L-1);
+  const b1 = WORDS_BY_LEN.get(L);
+  const b2 = WORDS_BY_LEN.get(L+1);
+
+  if(b0) for(let i=0;i<b0.length;i++){ const w = WORDS[b0[i]]; if(w!==word && editDistanceLe1(word,w)) out.push(w); }
+  if(b1) for(let i=0;i<b1.length;i++){ const w = WORDS[b1[i]]; if(w!==word && editDistanceLe1(word,w)) out.push(w); }
+  if(b2) for(let i=0;i<b2.length;i++){ const w = WORDS[b2[i]]; if(w!==word && editDistanceLe1(word,w)) out.push(w); }
+
+  neighborCache.set(word, out);
+  return out;
+}
+
+function renderSpellingSuggestionsPrioritized(inputWords){
+  const unknown = [];
+  const known = [];
+  for(let i=0;i<inputWords.length;i++){
+    const w = inputWords[i];
+    const inList = WORD_TO_INDEX.has(w);
+    (inList ? known : unknown).push({ pos: i+1, idx:i, word: w, inList });
+  }
+
+  const lines = [];
+  const emit = (item) => {
+    const neigh = neighborsByEdit1(item.word);
+    const flag = item.inList ? "[in list]" : "!! NOT IN LIST !!";
+    lines.push(`${String(item.pos).padStart(2,"0")}. ${item.word}  ${flag}`);
+    lines.push(neigh.length ? `    -> ${neigh.slice(0,80).join(", ")}${neigh.length>80 ? " …" : ""}` : `    -> (no edit-distance-1 matches)`);
+  };
+
+  if(unknown.length){
+    lines.push("=== UNKNOWN WORDS (fix these first) ===");
+    for(const item of unknown) emit(item);
+    lines.push("");
+    lines.push("=== OTHER WORDS ===");
+  }
+  for(const item of known) emit(item);
+
+  spellingPanel.textContent = lines.join("\n");
+  return unknown.map(x => ({ pos: x.pos, idx: x.idx, word: x.word }));
+}
+
+/* ===== generators for spelling candidates (no reordering) ===== */
+function* productLists(lists, idx=0, acc=[]){
+  if(idx===lists.length){ yield acc.slice(); return; }
+  for(const item of lists[idx]){ acc[idx]=item; yield* productLists(lists, idx+1, acc); }
+}
+
+function* typoVariantsUnknownOnly(baseWords, unknowns){
+  if(!unknowns.length) return;
+  const positions = unknowns.map(u => u.idx);
+  const lists = positions.map(p => neighborsByEdit1(baseWords[p]));
+  if(lists.some(L=>L.length===0)) return;
+  for(const picked of productLists(lists)){
+    const out = baseWords.slice();
+    for(let t=0;t<positions.length;t++) out[positions[t]] = picked[t];
+    yield { positions, words: out };
+  }
+}
+
+function* chooseKPositions(n,k,start=0,acc=[]){
+  if(acc.length===k){ yield acc.slice(); return; }
+  for(let i=start;i<n;i++){ acc.push(i); yield* chooseKPositions(n,k,i+1,acc); acc.pop(); }
+}
+
+function* typoVariantsSamePositions(baseWords, maxK, requirePositions /* array of indices */){
+  const n = baseWords.length;
+  const neigh = new Array(n);
+  for(let i=0;i<n;i++) neigh[i] = neighborsByEdit1(baseWords[i]);
+
+  const required = new Set(requirePositions || []);
+  const minK = Math.max(1, required.size);
+
+  for(let k=minK;k<=Math.min(maxK,n);k++){
+    for(const pos of chooseKPositions(n,k)){
+      let ok = true;
+      for(const r of required){ if(!pos.includes(r)){ ok=false; break; } }
+      if(!ok) continue;
+
+      const lists = pos.map(p => neigh[p]);
+      if(lists.some(L=>L.length===0)) continue;
+
+      for(const picked of productLists(lists)){
+        const out = baseWords.slice();
+        for(let t=0;t<pos.length;t++) out[pos[t]] = picked[t];
+        yield { k, pos, words: out };
+      }
+    }
+  }
+}
+
+/* ===== UI actions ===== */
+el("btnStop").onclick = () => {
+  stopFlag = true;
+  mnStatus.innerHTML = `${statusPill("bad","STOPPING")} <span class="muted">Will stop after the current chunk…</span>`;
+};
+
+el("btnVerify").onclick = async () => {
+  resetUI();
+  spellingPanel.textContent = "";
+  const words = parseWords(el("mnInput").value);
+  const r = await isValidMnemonic(words);
+  if(r.ok){
+    mnStatus.innerHTML = `${statusPill("ok","VALID")} <span class="muted">Recovery phrase checksum OK</span>`;
+    addHit("Exact (verify)", "near", words);
+  } else {
+    mnStatus.innerHTML = `${statusPill("bad","INVALID")} <span class="muted">${escapeHtml(r.reason || "Checksum mismatch.")}</span>`;
+  }
+};
+
+el("btnTypo").onclick = async () => {
+  resetUI();
+  stopFlag = false;
+  setRunning(true);
+
+  const inputWords = parseWords(el("mnInput").value);
+  const unknowns = renderSpellingSuggestionsPrioritized(inputWords);
+  renderUnknownsAlert(unknowns);
+
+  const maxK = parseInt(el("optMaxK").value, 10);
+  const maxHits = parseInt(el("optMaxHits").value, 10);
+  const maxTests = parseInt(el("optMaxTests").value, 10);
+
+  const seen = new Set();
+  let tested=0, hits=0;
+
+  // Phase 1: ONLY replace unknown-word positions (if any)
+  if(unknowns.length){
+    mnStatus.innerHTML = `${statusPill("stage","RUNNING")} <span class="muted">Phase 1/2: Testing “unknown-only” spelling fixes…</span>`;
+    updateProgress(0, maxTests, "Phase 1/2");
+
+    for(const tv of typoVariantsUnknownOnly(inputWords, unknowns)){
+      if(stopFlag) break;
+
+      const key = tv.words.join(" ");
+      if(seen.has(key)) continue;
+      seen.add(key);
+
+      tested++;
+      if((tested & 255) === 0){
+        updateProgress(tested, maxTests, "Phase 1/2");
+        await new Promise(r=>setTimeout(r,0));
+      }
+      if(tested >= maxTests){ stopFlag=true; break; }
+
+      const r = await isValidMnemonic(tv.words);
+      if(r.ok){
+        addHit(`Unknown-only fix pos=${unknowns.map(u=>u.pos).join(",")}`, "typo", tv.words);
+        if(++hits >= maxHits){ stopFlag=true; break; }
+      }
+    }
+  }
+
+  // Phase 2: If room remains, allow broader spelling changes, but STILL require all unknown positions included
+  if(!stopFlag && tested < maxTests && hits < maxHits){
+    mnStatus.innerHTML = `${statusPill("stage","RUNNING")} <span class="muted">Phase 2/2: Testing broader spelling fixes (still includes unknowns)…</span>`;
+    updateProgress(tested, maxTests, "Phase 2/2");
+
+    const requiredIdx = unknowns.map(u=>u.idx);
+    for(const tv of typoVariantsSamePositions(inputWords, maxK, requiredIdx)){
+      if(stopFlag) break;
+
+      // Skip the exact unknown-only case (already covered in Phase 1)
+      if(requiredIdx.length && tv.pos.length === requiredIdx.length){
+        let same = true;
+        for(const r of requiredIdx){ if(!tv.pos.includes(r)){ same=false; break; } }
+        if(same) continue;
+      }
+
+      const key = tv.words.join(" ");
+      if(seen.has(key)) continue;
+      seen.add(key);
+
+      tested++;
+      if((tested & 255) === 0){
+        updateProgress(tested, maxTests, "Phase 2/2");
+        await new Promise(r=>setTimeout(r,0));
+      }
+      if(tested >= maxTests){ stopFlag=true; break; }
+
+      const r = await isValidMnemonic(tv.words);
+      if(r.ok){
+        addHit(`Typo fix k=${tv.k}, pos=${tv.pos.map(x=>x+1).join(",")}`, "typo", tv.words);
+        if(++hits >= maxHits){ stopFlag=true; break; }
+      }
+    }
+  }
+
+  updateProgress(tested, maxTests, stopFlag ? "" : "");
+  mnStatus.innerHTML = hits && !stopFlag
+    ? `${statusPill("ok","DONE")} <span class="muted">Found ${hits} valid candidate(s).</span>`
+    : (!hits && !stopFlag)
+      ? `${statusPill("bad","NO HITS")} <span class="muted">No valid checksum candidates under current caps.</span>`
+      : `${statusPill("warn","STOPPED")} <span class="muted">Stopped at caps or by user.</span>`;
+
+  setRunning(false);
+};
+
+el("btnOrder").onclick = async () => {
+  resetUI();
+  stopFlag = false;
+  setRunning(true);
+
+  const inputWords = parseWords(el("mnInput").value);
+  spellingPanel.textContent = "";
+
+  const unknown = computeUnknowns(inputWords);
+  if(unknown.length){
+    renderUnknownsAlert(unknown);
+    mnStatus.innerHTML = `${statusPill("bad","UNKNOWN WORD")} <span class="muted">Order search requires all words be valid BIP39 words.</span>`;
+    setRunning(false);
+    return;
+  }
+
+  const window = parseInt(el("optWindow").value, 10);
+  const maxHits = parseInt(el("optMaxHits").value, 10);
+  const maxTests = parseInt(el("optMaxTests").value, 10);
+
+  const seen = new Set();
+  let tested=0, hits=0;
+
+  mnStatus.innerHTML = `${statusPill("stage","RUNNING")} <span class="muted">Trying word-order candidates (no spelling corrections)…</span>`;
+  updateProgress(0, maxTests, "");
+
+  for(const c of orderCandidatesOnly(inputWords, window)){
+    if(stopFlag) break;
+
+    const key = c.words.join(" ");
+    if(seen.has(key)) continue;
+    seen.add(key);
+
+    tested++;
+    if((tested & 255) === 0){
+      updateProgress(tested, maxTests, "");
+      await new Promise(r=>setTimeout(r,0));
+    }
+    if(tested >= maxTests){ stopFlag=true; break; }
+
+    const r = await isValidMnemonic(c.words);
+    if(r.ok){
+      addHit(c.label, c.kind, c.words);
+      if(++hits >= maxHits){ stopFlag=true; break; }
+    }
+  }
+
+  updateProgress(tested, maxTests, "");
+  mnStatus.innerHTML = hits && !stopFlag
+    ? `${statusPill("ok","DONE")} <span class="muted">Found ${hits} valid candidate(s).</span>`
+    : (!hits && !stopFlag)
+      ? `${statusPill("bad","NO HITS")} <span class="muted">No valid checksum candidates under current caps.</span>`
+      : `${statusPill("warn","STOPPED")} <span class="muted">Stopped at caps or by user.</span>`;
+
+  setRunning(false);
+};
+
+/* ===== init (wordlist) ===== */
+(function init(){
+  const t = WORDLIST_TEXT.trim();
+  if(!t || t === "PASTE_WORDLIST_HERE"){
+    wlStatus.innerHTML = `Wordlist: <span class="pill bad">MISSING</span>`;
+    el("btnTypo").disabled = true;
+    el("btnOrder").disabled = true;
+    el("btnVerify").disabled = true;
+    mnStatus.innerHTML = `${statusPill("bad","WORDLIST")} <span class="muted">Edit the file and paste the 2048 BIP39 words into WORDLIST_TEXT.</span>`;
+    return;
+  }
+
+  WORDS = t.toLowerCase().split(/\n+/).map(s=>s.trim()).filter(Boolean);
+  const uniq = new Set(WORDS);
+
+  if(WORDS.length !== 2048 || uniq.size !== 2048){
+    wlStatus.innerHTML = `Wordlist: <span class="pill bad">BROKEN</span> <span class="muted mono">words=${WORDS.length} unique=${uniq.size}</span>`;
+    el("btnTypo").disabled = true;
+    el("btnOrder").disabled = true;
+    el("btnVerify").disabled = true;
+    mnStatus.innerHTML = `${statusPill("bad","WORDLIST")} <span class="muted">Expected 2048 unique words.</span>`;
+    return;
+  }
+
+  WORD_TO_INDEX = new Map();
+  WORDS_BY_LEN = new Map();
+  for(let i=0;i<WORDS.length;i++){
+    const w = WORDS[i];
+    WORD_TO_INDEX.set(w, i);
+    const L = w.length;
+    let arr = WORDS_BY_LEN.get(L);
+    if(!arr){ arr = []; WORDS_BY_LEN.set(L, arr); }
+    arr.push(i);
+  }
+
+  wlStatus.innerHTML = `Wordlist: <span class="pill ok">loaded</span> <span class="muted mono">(2048)</span>`;
+})();
+</script>
+</body>
+</html>
