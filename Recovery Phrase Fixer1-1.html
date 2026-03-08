@@ -2321,13 +2321,16 @@ function resetUI(){
   progText.innerHTML = "Idle.";
 }
 
+function setFinalStatus(hits){
+  setFinalStatus(hits);
+}
+
 function addHit(label, kind, words){
-  const pill = (cls, txt)=>`<span class="pill ${cls}">${escapeHtml(txt)}</span>`;
   const tag = kind === "typo" ? "TYPO" : kind === "grid" ? "GRID" : "ORDER";
   const div = document.createElement("div");
   div.className = "hit";
   div.innerHTML = `
-    <div class="mono">${pill("stage", tag)} ${pill("ok","VALID")} <span class="muted">${escapeHtml(label)}</span></div>
+    <div class="mono">${statusPill("stage", tag)} ${statusPill("ok","VALID")} <span class="muted">${escapeHtml(label)}</span></div>
     <div class="phrase mono">${escapeHtml(words.join(" "))}</div>
   `;
   hitsEl.prepend(div);
@@ -2547,26 +2550,19 @@ function neighborsByEdit1(word){
 
   const L = word.length;
   const out = [];
-  const b0 = WORDS_BY_LEN.get(L-1);
-  const b1 = WORDS_BY_LEN.get(L);
-  const b2 = WORDS_BY_LEN.get(L+1);
-
-  if(b0) for(let i=0;i<b0.length;i++){ const w = WORDS[b0[i]]; if(w!==word && editDistanceLe1(word,w)) out.push(w); }
-  if(b1) for(let i=0;i<b1.length;i++){ const w = WORDS[b1[i]]; if(w!==word && editDistanceLe1(word,w)) out.push(w); }
-  if(b2) for(let i=0;i<b2.length;i++){ const w = WORDS[b2[i]]; if(w!==word && editDistanceLe1(word,w)) out.push(w); }
+  for(const bucket of [WORDS_BY_LEN.get(L-1), WORDS_BY_LEN.get(L), WORDS_BY_LEN.get(L+1)]){
+    if(bucket) for(let i=0;i<bucket.length;i++){ const w=WORDS[bucket[i]]; if(w!==word && editDistanceLe1(word,w)) out.push(w); }
+  }
 
   neighborCache.set(word, out);
   return out;
 }
 
 function renderSpellingSuggestionsPrioritized(inputWords){
-  const unknown = [];
-  const known = [];
-  for(let i=0;i<inputWords.length;i++){
-    const w = inputWords[i];
-    const inList = WORD_TO_INDEX.has(w);
-    (inList ? known : unknown).push({ pos: i+1, idx:i, word: w, inList });
-  }
+  const unknown = computeUnknowns(inputWords);
+  const unknownIdxSet = new Set(unknown.map(u => u.idx));
+  const known = inputWords.map((w,i) => ({ pos:i+1, idx:i, word:w, inList:true }))
+                           .filter(item => !unknownIdxSet.has(item.idx));
 
   const lines = [];
   const emit = (item) => {
@@ -2578,14 +2574,14 @@ function renderSpellingSuggestionsPrioritized(inputWords){
 
   if(unknown.length){
     lines.push("=== UNKNOWN WORDS (fix these first) ===");
-    for(const item of unknown) emit(item);
+    for(const item of unknown) emit({ ...item, inList: false });
     lines.push("");
     lines.push("=== OTHER WORDS ===");
   }
   for(const item of known) emit(item);
 
   spellingPanel.textContent = lines.join("\n");
-  return unknown.map(x => ({ pos: x.pos, idx: x.idx, word: x.word }));
+  return unknown;
 }
 
 /* ===== generators for spelling candidates (no reordering) ===== */
@@ -2735,11 +2731,7 @@ el("btnTypo").onclick = async () => {
   }
 
   updateProgress(tested, maxTests, stopFlag ? "" : "");
-  mnStatus.innerHTML = hits && !stopFlag
-    ? `${statusPill("ok","DONE")} <span class="muted">Found ${hits} valid candidate(s).</span>`
-    : (!hits && !stopFlag)
-      ? `${statusPill("bad","NO HITS")} <span class="muted">No valid checksum candidates under current caps.</span>`
-      : `${statusPill("warn","STOPPED")} <span class="muted">Stopped at caps or by user.</span>`;
+  setFinalStatus(hits);
 
   setRunning(false);
 };
@@ -2760,7 +2752,7 @@ el("btnOrder").onclick = async () => {
     return;
   }
 
-  const window = parseInt(el("optWindow").value, 10);
+  const orderWindow = parseInt(el("optWindow").value, 10);
   const maxHits = parseInt(el("optMaxHits").value, 10);
   const maxTests = parseInt(el("optMaxTests").value, 10);
 
@@ -2770,7 +2762,7 @@ el("btnOrder").onclick = async () => {
   mnStatus.innerHTML = `${statusPill("stage","RUNNING")} <span class="muted">Trying word-order candidates (no spelling corrections)…</span>`;
   updateProgress(0, maxTests, "");
 
-  for(const c of orderCandidatesOnly(inputWords, window)){
+  for(const c of orderCandidatesOnly(inputWords, orderWindow)){
     if(stopFlag) break;
 
     const key = c.words.join(" ");
@@ -2792,11 +2784,7 @@ el("btnOrder").onclick = async () => {
   }
 
   updateProgress(tested, maxTests, "");
-  mnStatus.innerHTML = hits && !stopFlag
-    ? `${statusPill("ok","DONE")} <span class="muted">Found ${hits} valid candidate(s).</span>`
-    : (!hits && !stopFlag)
-      ? `${statusPill("bad","NO HITS")} <span class="muted">No valid checksum candidates under current caps.</span>`
-      : `${statusPill("warn","STOPPED")} <span class="muted">Stopped at caps or by user.</span>`;
+  setFinalStatus(hits);
 
   setRunning(false);
 };
